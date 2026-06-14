@@ -39,6 +39,16 @@ export function PoseModal({
   const [answer, setAnswer] = useState('');
   const [confirming, setConfirming] = useState(false);
 
+  const clueLen = clue.trim().length;
+  const ansLen = answer.trim().length;
+  const clueValid = clueLen >= MIN_CLUE && clueLen <= MAX_CLUE;
+  const ansValid = ansLen >= MIN_ANSWER && ansLen <= MAX_ANSWER;
+  const valid = clueValid && ansValid;
+  const busyActive = tx.phase !== 'idle' && tx.phase !== 'error' && tx.phase !== 'confirmed';
+  const done = tx.phase === 'confirmed';
+
+  // All hooks must run on every render, before any early return, so the hook
+  // order stays stable whether the modal is open or closed.
   useEffect(() => {
     if (open) return;
     // reset on close
@@ -53,17 +63,16 @@ export function PoseModal({
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, tx.phase]);
+  }, [onClose, tx.phase, busyActive]);
+
+  useEffect(() => {
+    if (tx.phase === 'error' && tx.error) {
+      toasts.push({ kind: 'error', title: 'Could not seal', body: tx.error });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tx.phase]);
 
   if (!open) return null;
-
-  const clueLen = clue.trim().length;
-  const ansLen = answer.trim().length;
-  const clueValid = clueLen >= MIN_CLUE && clueLen <= MAX_CLUE;
-  const ansValid = ansLen >= MIN_ANSWER && ansLen <= MAX_ANSWER;
-  const valid = clueValid && ansValid;
-  const busyActive = tx.phase !== 'idle' && tx.phase !== 'error' && tx.phase !== 'confirmed';
-  const done = tx.phase === 'confirmed';
 
   const submit = () => {
     if (!wallet.address) return;
@@ -87,13 +96,6 @@ export function PoseModal({
       },
     });
   };
-
-  useEffect(() => {
-    if (tx.phase === 'error' && tx.error) {
-      toasts.push({ kind: 'error', title: 'Could not seal', body: tx.error });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tx.phase]);
 
   return (
     <div
