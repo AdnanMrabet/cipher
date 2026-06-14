@@ -1,35 +1,44 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useWallet } from '@/hooks/useWallet';
 import { useContractData } from '@/hooks/useContractData';
 import { useToasts, ToastStack } from '@/components/Toast';
 import { CustomCursor } from '@/components/CustomCursor';
 import { SplitHeader } from '@/components/SplitHeader';
-import { GlitchHero } from '@/components/GlitchHero';
-import { HowItWorks } from '@/components/HowItWorks';
+import { FeaturedCase } from '@/components/FeaturedCase';
+import { TransmissionExplainer } from '@/components/TransmissionExplainer';
+import { CrackedHonorRoll } from '@/components/CrackedHonorRoll';
 import { RiddleCard } from '@/components/RiddleCard';
 import { RiddleSkeleton } from '@/components/Skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { StatFooter } from '@/components/StatFooter';
 import { PoseModal } from '@/components/PoseModal';
+import type { Riddle } from '@/lib/contract';
 
 export default function Page() {
   const wallet = useWallet();
   const { riddles, stats, loading, error, diagnostic, refresh, setBusy } = useContractData();
   const toasts = useToasts();
   const [poseOpen, setPoseOpen] = useState(false);
-
-  const riddlesAnchor = useRef<HTMLDivElement>(null);
+  const archiveAnchor = useRef<HTMLDivElement>(null);
 
   const totalRiddles = stats?.riddles ?? riddles.length;
   const solved = stats?.solved ?? riddles.filter((r) => r.status === 'SOLVED').length;
   const open = Math.max(0, totalRiddles - solved);
 
-  const scrollToRiddles = useCallback(() => {
-    riddlesAnchor.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, []);
+  // The featured case is the hottest still-open cipher; ties and a cold floor
+  // fall back to the newest open riddle (highest id).
+  const featured = useMemo<Riddle | null>(() => {
+    const openRiddles = riddles.filter((r) => r.status !== 'SOLVED');
+    if (openRiddles.length === 0) return null;
+    const idNum = (r: Riddle) => {
+      const n = Number(r.id);
+      return Number.isFinite(n) ? n : 0;
+    };
+    return [...openRiddles].sort((a, b) => b.hottest - a.hottest || idNum(b) - idNum(a))[0];
+  }, [riddles]);
 
   const openPose = useCallback(() => {
     if (!wallet.address) {
@@ -50,21 +59,36 @@ export default function Page() {
       <SplitHeader wallet={wallet} onPose={openPose} />
 
       <main id="main">
-        <GlitchHero open={open} cracked={solved} loading={loading} onPrimary={scrollToRiddles} />
+        {/* 1. featured case file + decryption console, live data leads */}
+        <FeaturedCase
+          riddle={featured}
+          open={open}
+          cracked={solved}
+          loading={loading}
+          wallet={wallet}
+          toasts={toasts}
+          setBusy={setBusy}
+          onConnect={wallet.connect}
+          onConfirmed={afterWrite}
+          onPose={openPose}
+          canPose={!!wallet.address}
+        />
 
-        <HowItWorks />
+        {/* 2. explainer placed high, as a terminal transmission */}
+        <TransmissionExplainer />
 
+        {/* 3. the archive: the full riddles board */}
         <section id="riddles" className="border-t border-[color:var(--line)] py-20 sm:py-28">
-          <div className="shell" ref={riddlesAnchor}>
+          <div className="shell" ref={archiveAnchor}>
             <div className="flex flex-wrap items-end justify-between gap-6">
               <div>
-                <p className="eyebrow">the riddles</p>
+                <p className="eyebrow">the archive</p>
                 <h2 className="font-display mt-3 text-[clamp(1.9rem,5vw,3.2rem)] leading-tight">
-                  redacted dossiers
+                  every sealed dossier
                 </h2>
                 <p className="mt-3 max-w-xl text-sm text-muted">
-                  Each clue is public. Each answer is a redaction bar until a true HIT reads it.
-                  Heat the gauge, watch the rulings land.
+                  The full ledger of ciphers, open and cracked. Each clue is public, each answer a
+                  redaction bar until a true HIT reads it.
                 </p>
               </div>
               <button type="button" onClick={openPose} className="btn btn-primary" data-cursor="hot">
@@ -101,8 +125,12 @@ export default function Page() {
             </div>
           </div>
         </section>
+
+        {/* 4. cracked honor roll: decrypted records strip */}
+        <CrackedHonorRoll riddles={riddles} />
       </main>
 
+      {/* 5. stat-centric footer: CRACKED vs SEALED */}
       <StatFooter riddles={totalRiddles} solved={solved} />
 
       <PoseModal
